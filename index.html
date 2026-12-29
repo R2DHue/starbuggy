@@ -1838,6 +1838,10 @@ const SPECTAR_BLOOD_SPLAT_OPACITY=0.775;      // how solid the splats are: 0 = i
 const SPECTAR_BLOOD_SPLAT_TAIL_LENGTH=1.225;  // the teardrop's tail above its head, at rest, as a multiple of the head's radius. ↑ longer tail. Safe: 1-3
 const SPECTAR_BLOOD_SPLAT_TAIL_STRETCH=1.0; // extra tail while it runs down. ↑ more stretch. Safe: 0-2
 const SPECTAR_BLOOD_SPLAT_HEAD_WIDTH=0.425;  // the head's width: 1 = round. ↓ narrower. Safe: 0.6-1
+// v215 (the owner): the splats on the glass land and gather as round dots, but once they start to drip they should grow much more elongated, a long teardrop running down.
+const SPECTAR_BLOOD_DRIP_ELONGATION=2.5;     // how many times longer the dripping teardrop's tail grows than before (1 = the old shape, v214 and earlier). ↑ longer tail. Try 1.5-4
+const SPECTAR_BLOOD_DRIP_HEAD_WIDTH=0.55;    // the dripping head's width, as a share of its radius: 1 = round. Before, dots were held at 0.85 or more, nearly round. ↓ narrower, more drawn out
+const SPECTAR_BLOOD_DRIP_HEAD_STRETCH=1.6;   // how far the dripping head itself stretches downward, as a multiple of its radius (1 = round bottom, as before). ↑ longer belly
 const SPECTAR_BLOOD_SPLAT_LANDING_MS=2500;  // the splats keep landing over this many ms after the kill (most of them early). ↑ the glass drips for longer. v140: used only when SPECTAR_BLOOD_GONE_BY_SCREAM_END is false
 const SPECTAR_BLOOD_SPLAT_MIN_GAP_MS=30;    // v134: no two splats hit the glass closer together than this, so they arrive one by one and pile up -
                                             //   a pitter-patter - instead of several landing in the same frame. (Each splat still gets its own random
@@ -1977,10 +1981,11 @@ function drawSplats(){ // drops on the "glass", drawn over everything else
       fx.fillStyle=gr;fx.fillRect(q.x-tw/2,q.y,tw,dy);}                                       // the streak it leaves, fading toward the top
     // a teardrop, like a raindrop running down glass - a round head at the bottom, tapering to a point above it; longer while it runs
     const dt=q.dot?Math.min(1,Math.max(0,(t-q.wait)/0.15)):1; // v147: a round dot until it starts to run, then a teardrop within 0.15 s
-    const hw=q.dot?Math.max(SPECTAR_BLOOD_SPLAT_HEAD_WIDTH,0.85):SPECTAR_BLOOD_SPLAT_HEAD_WIDTH; // v156: the running head stays nearly round
-    const hx=q.x,hy=q.y+dy,rw=r*(1-dt+dt*hw),L=r*(1-dt+dt*(SPECTAR_BLOOD_SPLAT_TAIL_LENGTH+SPECTAR_BLOOD_SPLAT_TAIL_STRETCH*k)); // head radius, tail length above the head's center
+    const hw=q.dot?SPECTAR_BLOOD_DRIP_HEAD_WIDTH:SPECTAR_BLOOD_SPLAT_HEAD_WIDTH; // v215: a dripping dot narrows too (v156 held it at 0.85 or more, nearly round)
+    const hx=q.x,hy=q.y+dy,rw=r*(1-dt+dt*hw),L=r*(1-dt+dt*(SPECTAR_BLOOD_SPLAT_TAIL_LENGTH+SPECTAR_BLOOD_SPLAT_TAIL_STRETCH*k)*(q.dot?1+dt*(SPECTAR_BLOOD_DRIP_ELONGATION-1):1)); // head radius, tail length above the head's center
+    const rb=r*(q.dot?1+dt*(SPECTAR_BLOOD_DRIP_HEAD_STRETCH-1):1); // v215: the head's reach below its center, stretched down while it drips
     fx.fillStyle=rgba(C.splatHead,a);fx.beginPath();fx.moveTo(hx,hy-L);
-    fx.bezierCurveTo(hx+rw*0.2,hy-L*0.55,hx+rw,hy-r*0.65,hx+rw,hy);fx.ellipse(hx,hy,rw,r,0,0,Math.PI,false);fx.bezierCurveTo(hx-rw,hy-r*0.65,hx-rw*0.2,hy-L*0.55,hx,hy-L);fx.closePath();fx.fill();
+    fx.bezierCurveTo(hx+rw*0.2,hy-L*0.55,hx+rw,hy-r*0.65,hx+rw,hy);fx.ellipse(hx,hy,rw,rb,0,0,Math.PI,false);fx.bezierCurveTo(hx-rw,hy-r*0.65,hx-rw*0.2,hy-L*0.55,hx,hy-L);fx.closePath();fx.fill();
     fx.strokeStyle=rgba(C.splatRim,a);fx.lineWidth=0.5;fx.stroke();                                   // darker rim
     fx.fillStyle=rgba(C.splatGlint,a*0.6);fx.beginPath();fx.ellipse(hx-rw*0.35,hy-r*0.3,rw*0.22,r*0.34,0,0,Math.PI*2);fx.fill();}}
 // glint
@@ -4262,8 +4267,10 @@ const alienLit=h=>{const N=Math.max(1,ALIEN_HITS_TO_KILL);return Math.max(0,Math
 const AMETER_PLATE=[12,30,2790,379];
 if(ALIEN_METER_HEIGHT>0)AMETER_PLATE[3]=Math.max(200,ALIEN_METER_HEIGHT*2790/ALIEN_METER_WIDTH); // v190
 // v190: taller bars at the same slant lean over farther (113 across for 232 down), so to stay inside the same width they stand a touch closer together
-const AMETER_SEGS=(()=>{const y0=96,y1=AMETER_PLATE[1]+AMETER_PLATE[3]-81,lean=113/232*(y1-y0),x0=62,f=1-Math.min(0.47,Math.max(0.05,ALIEN_METER_GAP)),step=(2690-lean)/(AMETER_N-1+f),bar=step*f;
-  return Array.from({length:AMETER_N},(_,j)=>{const X=x0+j*step;return [[X+bar,y0],[X,y0],[X+lean,y1],[X+bar+lean,y1]];});})();
+// v215 (the owner): each segment leans the other way, lower-left to upper-right (like clock hands at 7:05), at the same angle.
+// Only the lean is flipped: x0 moves right by the lean so the bars stay inside the plate, and the meter is NOT mirrored - it still drains from the left, green first.
+const AMETER_SEGS=(()=>{const y0=96,y1=AMETER_PLATE[1]+AMETER_PLATE[3]-81,lean=113/232*(y1-y0),x0=62+lean,f=1-Math.min(0.47,Math.max(0.05,ALIEN_METER_GAP)),step=(2690-lean)/(AMETER_N-1+f),bar=step*f;
+  return Array.from({length:AMETER_N},(_,j)=>{const X=x0+j*step;return [[X+bar,y0],[X,y0],[X-lean,y1],[X+bar-lean,y1]];});})();
 function drawAlienMeter(){ // with the overlay at board pixels: his health meter, above his head
   if(!ALIEN_METER_ON||alienHits<1||!specPos||specDead||!specOut())return;
   const cyc_=typeof cyc!=='undefined'&&cyc.on&&cyc.ok&&cyc.isThisOne,size=cyc_?CYCLOPS_SIZE:CREATURE_SIZE;
@@ -4489,7 +4496,7 @@ let redTurns=0,redHead=null,redCarPrev=null,redHops=[]; // redTurns: the starbug
 const redIdx=()=>{const p=m.ram[0x32]|(m.ram[0x33]<<8),i=(p-0x50)/7;return Number.isInteger(i)&&i>=0&&i<10?i:-1;}; // the enemy record the ROM is running now
 const redIsAlien=()=>(m.ram[0x0D]&0x40)!==0;   // OB_FLAG b6: the record being run is the alien's
 const redChasing=i=>redChase[i]||(RED_LAST_ALWAYS_CHASE>0&&m.ram[0xB1]<=RED_LAST_ALWAYS_CHASE);
-function redReset(){if(typeof dodgeMind!=='undefined'){dodgeMind.clear();dodgeHold.fill(false);}redEver.fill(false);patrolPause.fill(0);patrolWait.fill(0);patrolBack.fill(false);patrolTurned.fill(-1e9);redChase.fill(false);redSeenAt.fill(-1e9);redTurnsAt.fill(0);redHops=[];for(const c of redCrumbs)c.length=0;redWrong.fill(0);redDir.fill(-1);}
+function redReset(){if(typeof dodgeMind!=='undefined'){dodgeMind.clear();dodgeHold.fill(false);dodgeBack.fill(false);}redEver.fill(false);patrolPause.fill(0);patrolWait.fill(0);patrolBack.fill(false);patrolTurned.fill(-1e9);redChase.fill(false);redSeenAt.fill(-1e9);redTurnsAt.fill(0);redHops=[];for(const c of redCrumbs)c.length=0;redWrong.fill(0);redDir.fill(-1);}
 const redEver=new Array(10).fill(false),redFewFor=[0,0]; // v197: who has seen you on this board; for how many steps each player has had only the last few left
 const redKept=[0,0];let redBack=true; // v190: how many of each player's last few were red; true: this board has just come (back) up
 function redKeepTick(){ // the last few, once red, are red again after a lost starbuggy
@@ -4543,7 +4550,7 @@ if(RED_PATROL_ON){const H=m.cpu.hooks;
   // TargTick ($2CF4, a move is due): the move delay - patrol or chase speed, per enemy (the ROM's: 4, or ACTIVE + TARGDLY for the last three)
   H[0x2CF4]=c=>{const i=redIdx();if(i<0)return;const R=m.ram;R[0x0E]=0;
     if(R[0x0C]&0x80){c.a=4;return 0x2D07;}                                          // dying: at the 1980 pace
-    if(dodgeHold[i]&&m.vram[((R[0x10]|(R[0x11]<<8))-0x4000)&1023]!==0x21&&m.vram[(((R[0x10]|(R[0x11]<<8))-0x4000)+((R[0x0C]&0x10)?1:32))&1023]!==0x21){R[0x0F]=2;return 'rts';} // v214: it lets a missile cross in front of it
+    if(dodgeHold[i]&&!redChasing(i)&&m.vram[((R[0x10]|(R[0x11]<<8))-0x4000)&1023]!==0x21&&m.vram[(((R[0x10]|(R[0x11]<<8))-0x4000)+((R[0x0C]&0x10)?1:32))&1023]!==0x21){R[0x0F]=2;return 'rts';} // v214: it lets a missile cross in front of it
     if(redChasing(i)){patrolWait[i]=0;patrolBack[i]=false;c.a=Math.max(0,huntNow().ticks-1);return 0x2D07;}
     if(dodging(i)){patrolWait[i]=0;patrolBack[i]=false;c.a=Math.max(0,DODGE_DASH_TICKS-1);return 0x2D07;} // v214: a white one runs for it
     // v171: a patrol looks around every 3 ticks and moves when its wait is over - so a missile that hits it while it stands still kills it at once
@@ -4800,7 +4807,8 @@ function humanAhead(x,y,dx,dy,off){ // is the baby on the road just ahead of som
   if(!human)return false;const ax=human.x-x,ay=human.y-y,along=ax*dx+ay*dy,side=Math.abs(ax*dy)+Math.abs(ay*dx);
   return along>0&&along<=(dx?humanLong():humanTall())+4+off+8&&side<(dx?humanTall():humanLong())+5;}
 {const H=m.cpu.hooks,was=H[0x28B0],D=[[0,-1],[0,1],[1,0],[-1,0]]; // about to look ahead at a tile, whoever it is: turn back ($28C1) if a human is there. D: headings up, down, right, left
-  H[0x28B0]=c=>{if(human&&HUMANS_ON){const [dx,dy]=D[(m.ram[0x0C]>>3)&3];
+  H[0x28B0]=c=>{if(!redIsAlien()){const i=redIdx();if(i>=0&&dodgeBack[i]){dodgeBack[i]=false;if(redChasing(i)){dbg('redBack','enemy '+i);return 0x28C1;}}} // v215: a red one turns back rather than wait
+    if(human&&HUMANS_ON){const [dx,dy]=D[(m.ram[0x0C]>>3)&3];
       if(redIsAlien()){if(specPos&&humanAhead(specPos.x-4,specPos.y+4,dx,dy,HUMAN_ALIEN_KEEPS_OFF)){dbg('humanTurns','alien');return 0x28C1;}}
       else{const i=redIdx();if(i>=0){const b=0x50+7*i,a=((m.ram[b+5]|(m.ram[b+6]<<8))-0x4000)&1023,r=a>>5,q=a&31;
         if(humanAhead(dx?q*8:q*8-4,dx?r*8+4:r*8+8,dx,dy,HUMAN_ENEMY_KEEPS_OFF)){dbg('humanTurns','enemy '+i);return 0x28C1;}}}}
@@ -4895,6 +4903,7 @@ const DODGE_DASH_TICKS=6;              // how fast a white one runs for it (as t
 const DODGE_MISSILE_SPEED=2.25*60;     // NOT A SETTING: how fast your missiles fly, game pixels a second
 const DODGE_WAY=[[0,-1],[0,1],[1,0],[-1,0]]; // headings: up, down, right, left
 const dodgeMind=new Map(),dodgeHold=new Array(10).fill(false); // who has noticed a missile: {will: does it react, last: when it last saw it}; who is letting one pass
+const dodgeBack=new Array(10).fill(false); // v215: a RED enemy that saw a missile crossing the road ahead of it turns back (or off) at its next tile instead of waiting
 function missilesNow(){const R=m.ram,sg=v=>v===0?0:v<128?-1:1,L=[];if(R[0x31])L.push([228-R[0x22],244-R[0x23],sg(R[0x24]),sg(R[0x25])]); // [x, y, dx, dy] on the board (the 1980 numbers run right to left and bottom to top)
   for(const g of ghosts)if(!g.dead)L.push([228-g.x,244-g.y,-g.dx,-g.dy]);return L;}
 function missileSeen(k,x,y,hx,hy){ // the nearest missile that something at x, y, heading hx, hy, sees coming at it: {far, same (flying the way it is heading: from behind), cross (on the other road)} or null
@@ -4908,7 +4917,7 @@ function dodgeLook(i,x,y,d){ // once per step, for enemy i
   dodgeHold[i]=false;if(!DODGE_ON||!realGame)return;const [hx,hy]=DODGE_WAY[d],chance=redChasing(i)?huntNow().dodge:WHITE_DODGE,t=missileSeen(i,x,y,hx,hy);
   if(t){dodgeWill(i,chance);return;}
   for(const [mx,my,dx,dy] of missilesNow()){if(dx*hx+dy*hy!==0)continue;const ahead=(mx-x)*hx+(my-y)*hy,side=(x-mx)*dx+(y-my)*dy; // crossing its road
-    if(ahead>5&&ahead<17&&side>-9&&side<13&&dodgeWill(i,chance)){dodgeHold[i]=true;return;}}}
+    if(ahead>5&&ahead<17&&side>-9&&side<13&&dodgeWill(i,chance)){if(redChasing(i))dodgeBack[i]=true;else dodgeHold[i]=true;return;}}} // v215: reds never stop to wait
 {const H=m.cpu.hooks,pick=H[0x28DC];H[0x28DC]=c=>{const go=pick?pick(c):undefined;if(!DODGE_ON||!realGame)return go; // deciding which way, at every tile
   const alien=redIsAlien(),i=alien?-1:redIdx(),E=m.ram[0x05],d=(m.ram[0x0C]>>3)&3,[hx,hy]=DODGE_WAY[d];let x,y,t,ticks;
   if(alien){if(!specPos||alienHeld())return go;x=specPos.x-4;y=specPos.y+4;t=missileSeen('alien',x,y,hx,hy);if(!t||!dodgeWill('alien',ALIEN_DODGE))return go;ticks=ALIEN_TOP_TICKS_PER_MOVE;}
